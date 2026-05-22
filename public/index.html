@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Premium Liquid Chat & Voice</title>
+    <style>
+        /* =========================================
+           ZMIENNE I RESET
+           ========================================= */
+        :root {
+            --cyan-neon: #00f2ff;
+            --red-accent: #ff0000;
+            --apple-curve: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
+            -webkit-font-smoothing: antialiased;
+            scrollbar-width: none; 
+            -ms-overflow-style: none; 
+        }
+
+        ::-webkit-scrollbar { display: none; }
+
+        body, html {
+            height: 100%;
+            width: 100%;
+            background-color: #010103;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            perspective: 1000px;
+            color: white;
+        }
+
+        /* =========================================
+           1. KINOWE TŁO
+           ========================================= */
+        .cinematic-bg {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            background: radial-gradient(
+                circle at 80% 20%, 
+                rgba(18, 35, 80, 0.6) 0%, 
+                rgba(5, 8, 20, 0.9) 50%, 
+                rgba(0, 0, 0, 1) 100%
+            );
+        }
+
+        /* =========================================
+           2. SYSTEM EKRANÓW
+           ========================================= */
+        .screen {
+            position: absolute;
+            z-index: 10;
+            opacity: 0;
+            transform: scale(0.95) translateY(30px);
+            pointer-events: none;
+            transition: opacity 0.5s ease, transform 0.5s ease, filter 0.5s ease;
+            display: flex;
+        }
+
+        .screen.active {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+            pointer-events: all;
+        }
+
+        .screen.exit {
+            opacity: 0;
+            transform: scale(0.9) translateY(-30px);
+            filter: blur(20px);
+            pointer-events: none;
+        }
+
+        /* =========================================
+           3. BAZOWY STYL LIQUID GLASS
+           ========================================= */
+        .glass-panel {
+            background: rgba(45, 45, 45, 0.75);
+            backdrop-filter: blur(35px) saturate(120%);
+            -webkit-backdrop-filter: blur(35px) saturate(120%);
+            border-radius: 32px; 
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-top: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 40px 80px rgba(0, 0, 0, 0.8), inset 0 0 20px rgba(0, 0, 0, 0.5);
+        }
+
+        .dark-glass {
+            background: rgba(10, 12, 18, 0.65);
+        }
+
+        /* =========================================
+           4. EKRAN WYBORU & LOGOWANIA
+           ========================================= */
+        #selection-screen {
+            width: 650px; height: 400px; flex-direction: row; justify-content: center; align-items: center; gap: 60px;
+        }
+        .option-card { display: flex; flex-direction: column; align-items: center; gap: 20px; cursor: pointer; transition: transform 0.3s var(--apple-curve); }
+        .option-card:hover { transform: scale(1.08); }
+        .option-title { font-size: 1.6rem; font-weight: 700; letter-spacing: 0.02em; }
+        .title-red { color: var(--red-accent); }
+        .title-white { color: #ffffff; }
+        .square { width: 180px; height: 180px; border-radius: 12px; transition: box-shadow 0.3s ease; }
+        .square-red { background-color: var(--red-accent); box-shadow: 0 10px 30px rgba(255, 0, 0, 0.2); }
+        .square-black { background-color: #000000; border: 1px solid rgba(255, 255, 255, 0.05); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+        .option-card:hover .square-red { box-shadow: 0 15px 40px rgba(255, 0, 0, 0.4); }
+        .option-card:hover .square-black { box-shadow: 0 15px 40px rgba(0, 0, 0, 0.8); border-color: rgba(255,255,255,0.2); }
+
+        #password-screen { width: 450px; height: 350px; flex-direction: column; justify-content: center; align-items: center; gap: 30px; }
+        #password-screen h2 { font-size: 1.5rem; font-weight: 600; }
+        .pin-input { background: rgba(0, 0, 0, 0.3); border: 2px solid rgba(255, 255, 255, 0.1); padding: 15px 25px; border-radius: 15px; color: white; font-size: 1.5rem; text-align: center; letter-spacing: 0.2em; width: 70%; outline: none; transition: all 0.3s ease; }
+        .pin-input:focus { border-color: var(--cyan-neon); box-shadow: 0 0 20px rgba(0, 242, 255, 0.2); }
+        .pin-input.error { border-color: var(--red-accent); animation: shake 0.4s; }
+        .cyan-btn { background-color: var(--cyan-neon); color: #000000; border: none; padding: 15px 45px; font-size: 1.1rem; font-weight: 700; border-radius: 100px; cursor: pointer; transition: transform 0.3s var(--apple-curve); }
+        .cyan-btn:hover { transform: scale(1.05); }
+        .cyan-btn:active { transform: scale(0.95); }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 50% { transform: translateX(10px); } 75% { transform: translateX(-10px); } }
+
+        /* =========================================
+           5. OBSZAR ROBOCZY (Czat + Voice)
+           ========================================= */
+        #workspace {
+            flex-direction: row;
+            justify-content: center;
+            align-items: center;
+            gap: 40px;
+            width: 95vw;
+            max-width: 1300px;
+            height: 85vh;
+            max-height: 900px;
+        }
+
+        /* --- PANEL CZATU --- */
+        .chat-panel {
+            width: 750px; 
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            padding: 0;
+            transition: box-shadow 0.3s ease, border-color 0.3s ease;
+        }
+
+        .chat-panel.drag-over {
+            border-color: var(--cyan-neon);
+            box-shadow: 0 0 50px rgba(0, 242, 255, 0.3), inset 0 0 30px rgba(0, 242, 255, 0.2);
+        }
+
+        .chat-header { 
+            padding: 30px 20px; 
+            text-align: center; 
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05); 
+            font-size: 1.8rem; 
+            font-weight: 700; 
+            letter-spacing: 0.02em;
+        }
+        .chat-header .highlight { color: var(--red-accent); font-weight: 800; }
+
+        .messages-area { flex: 1; padding: 25px 30px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; }
+        .message-wrapper { display: flex; flex-direction: column; align-items: flex-start; max-width: 75%; align-self: flex-start; animation: msg-in 0.4s var(--apple-curve) forwards; }
+        .message-wrapper.my-message { align-self: flex-end; align-items: flex-end; }
+        .message-bubble { background: rgba(255, 255, 255, 0.08); padding: 12px 18px; border-radius: 20px 20px 20px 6px; }
+        .my-message .message-bubble { background: rgba(0, 242, 255, 0.15); border: 1px solid rgba(0, 242, 255, 0.2); border-radius: 20px 20px 6px 20px; }
+        .msg-user { display: block; font-size: 0.8rem; color: rgba(255,255,255,0.5); margin-bottom: 4px; padding: 0 4px; font-weight: 500; }
+        .my-message .msg-user { display: none; }
+        .msg-text { font-size: 1.05rem; line-height: 1.4; word-wrap: break-word; }
+        .msg-time { font-size: 0.7rem; color: rgba(255, 255, 255, 0.4); margin-top: 6px; padding: 0 6px; }
+
+        .input-area { padding: 15px 30px 25px 30px; }
+        .chat-form { display: flex; }
+        .chat-input { width: 100%; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.05); padding: 16px 25px; border-radius: 100px; color: white; font-size: 1.05rem; outline: none; }
+        .chat-input:focus { background: rgba(255, 255, 255, 0.18); }
+
+        @keyframes msg-in { from { opacity: 0; transform: translateY(15px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+        /* --- PANEL VOICE --- */
+        .voice-panel {
+            width: 450px; 
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 35px;
+            gap: 25px;
+        }
+
+        .voice-title { font-size: 3rem; font-weight: 800; letter-spacing: -0.03em; color: #ffffff; margin-bottom: 10px; }
+
+        .white-liquid-box {
+            flex: 1;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.25); 
+            backdrop-filter: blur(30px) saturate(150%);
+            -webkit-backdrop-filter: blur(30px) saturate(150%);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            border-radius: 24px;
+            box-shadow: inset 0 0 30px rgba(255, 255, 255, 0.4), 0 20px 40px rgba(0,0,0,0.4);
+            
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            align-items: center;
+            padding: 20px;
+            gap: 15px;
+            overflow-y: auto; 
+        }
+
+        .staged-file {
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 15px;
+            font-weight: 600;
+            cursor: grab;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+            user-select: none;
+            width: 90%; 
+            flex-shrink: 0; 
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis; 
+        }
+        .staged-file:active { cursor: grabbing; }
+
+        .white-liquid-btn {
+            width: 100%;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 1);
+            border-radius: 100px;
+            color: #000000;
+            font-size: 1.6rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 0.3s var(--apple-curve), box-shadow 0.3s ease;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        .white-liquid-btn:hover { transform: scale(1.03); box-shadow: 0 15px 40px rgba(255,255,255,0.5); }
+        .white-liquid-btn:active { transform: scale(0.97); }
+
+        /* =========================================
+           6. PANEL PROFILOWY (Prawy Górny Róg)
+           ========================================= */
+        #profile-panel {
+            position: fixed;
+            top: 40px;
+            right: 40px;
+            padding: 20px 30px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            
+            opacity: 0;
+            transform: translateX(50px);
+            pointer-events: none;
+            transition: all 0.8s var(--apple-curve);
+            z-index: 100;
+        }
+
+        #profile-panel.active {
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: all;
+        }
+
+        .profile-row {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            transition: all 0.3s ease;
+        }
+
+        .profile-avatar {
+            width: 45px;
+            height: 45px;
+            background-color: #050505; 
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+        }
+
+        .profile-name {
+            font-size: 1.2rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+        }
+
+        .active-profile .profile-name {
+            color: var(--cyan-neon);
+            text-shadow: 0 0 10px rgba(0, 242, 255, 0.3);
+        }
+
+        .inactive-profile {
+            opacity: 0.4; 
+        }
+        .inactive-profile .profile-name {
+            color: #ffffff;
+        }
+
+        @media (max-width: 1600px) {
+            #profile-panel { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="cinematic-bg"></div>
+
+    <!-- PANEL PROFILOWY (Prawy górny róg) -->
+    <div class="glass-panel dark-glass" id="profile-panel">
+        <!-- Zawsze na górze: Ty (Zalogowany użytkownik) -->
+        <div class="profile-row active-profile">
+            <div class="profile-avatar"></div>
+            <div class="profile-name" id="profile-top-name">...</div>
+        </div>
+        <!-- Zawsze na dole: Twój rozmówca -->
+        <div class="profile-row inactive-profile">
+            <div class="profile-avatar"></div>
+            <div class="profile-name" id="profile-bottom-name">...</div>
+        </div>
+    </div>
+
+    <!-- 1. EKRAN WYBORU -->
+    <div class="screen glass-panel active" id="selection-screen" style="display: flex;">
+        <div class="option-card" id="btn-client">
+            <!-- POPRAWIONE: Czerwony to BolTAdik -->
+            <div class="option-title title-red">BolTAdik</div>
+            <div class="square square-red"></div>
+        </div>
+        <div class="option-card" id="btn-admin">
+            <!-- POPRAWIONE: Czarny to WioKumbo -->
+            <div class="option-title title-white">WioKumbo</div>
+            <div class="square square-black"></div>
+        </div>
+    </div>
+
+    <!-- 2. EKRAN LOGOWANIA (PIN) -->
+    <div class="screen glass-panel" id="password-screen" style="display: none;">
+        <h2>Wprowadź kod dostępu</h2>
+        <input type="password" class="pin-input" id="pin-input" placeholder="******" maxlength="6">
+        <button class="cyan-btn" id="pin-submit">Zaloguj</button>
+    </div>
+
+    <!-- 3. OBSZAR ROBOCZY (Czat + Voice) -->
+    <div class="screen" id="workspace" style="display: none;">
+        
+        <!-- PANEL CZATU -->
+        <div class="glass-panel dark-glass chat-panel" id="chat-panel">
+            <div class="chat-header">
+                Chat z <span class="highlight" id="chat-partner-name">...</span>
+            </div>
+            <div class="messages-area" id="messages"></div>
+            <div class="input-area">
+                <form class="chat-form" id="chat-form">
+                    <input type="text" class="chat-input" id="message-input" placeholder="Wyslij wiadomosc" autocomplete="off">
+                </form>
+            </div>
+        </div>
+
+        <!-- PANEL VOICE -->
+        <div class="glass-panel dark-glass voice-panel">
+            <h2 class="voice-title">Voice</h2>
+            <div class="white-liquid-box" id="white-box"></div>
+            <input type="file" id="file-input" style="display: none;" accept="audio/*,video/*,image/*">
+            <button class="white-liquid-btn" id="btn-dodaj">Dodaj</button>
+        </div>
+
+    </div>
+
+    <!-- SKRYPTY -->
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+
+        const btnClient = document.getElementById('btn-client');
+        const btnAdmin = document.getElementById('btn-admin');
+        const pinInput = document.getElementById('pin-input');
+        const pinSubmit = document.getElementById('pin-submit');
+        
+        const chatForm = document.getElementById('chat-form');
+        const messageInput = document.getElementById('message-input');
+        const messagesArea = document.getElementById('messages');
+        const chatPartnerName = document.getElementById('chat-partner-name');
+        
+        const btnDodaj = document.getElementById('btn-dodaj');
+        const fileInput = document.getElementById('file-input');
+        const whiteBox = document.getElementById('white-box');
+        const chatPanel = document.getElementById('chat-panel');
+
+        const profilePanel = document.getElementById('profile-panel');
+        const profileTopName = document.getElementById('profile-top-name');
+        const profileBottomName = document.getElementById('profile-bottom-name');
+
+        let myUsername = "";
+        let isTransitioning = false;
+        let currentScreen = 'selection'; 
+
+        let stagedFilesMap = {};
+        let fileCounter = 0;
+
+        function switchScreen(fromId, toId) {
+            if (isTransitioning) return;
+            isTransitioning = true;
+            
+            const fromScreen = document.getElementById(fromId);
+            const toScreen = document.getElementById(toId);
+            
+            fromScreen.style.transform = '';
+            fromScreen.style.transition = '';
+            fromScreen.classList.remove('active');
+            fromScreen.classList.add('exit');
+            
+            setTimeout(() => {
+                fromScreen.style.display = 'none';
+                fromScreen.classList.remove('exit');
+                
+                toScreen.style.display = 'flex';
+                toScreen.style.transform = ''; 
+                toScreen.style.transition = '';
+                void toScreen.offsetWidth; 
+                toScreen.classList.add('active');
+                
+                if (toId === 'workspace') {
+                    currentScreen = 'workspace';
+                    profilePanel.classList.add('active'); 
+                } else if (toId === 'password-screen') {
+                    currentScreen = 'password';
+                }
+                
+                setTimeout(() => { isTransitioning = false; }, 500);
+            }, 500);
+        }
+
+        // LOGOWANIE JAKO KLIENT (BolTAdik)
+        btnClient.addEventListener('click', () => {
+            myUsername = "BolTAdik";
+            chatPartnerName.textContent = "WioKumbo"; 
+            
+            profileTopName.textContent = "BolTAdik";
+            profileBottomName.textContent = "WioKumbo";
+
+            switchScreen('selection-screen', 'workspace');
+            setTimeout(() => { socket.emit('join', myUsername); messageInput.focus(); }, 1000);
+        });
+
+        // LOGOWANIE JAKO MONTAŻYSTA (WioKumbo)
+        btnAdmin.addEventListener('click', () => {
+            switchScreen('selection-screen', 'password-screen');
+            setTimeout(() => pinInput.focus(), 1000);
+        });
+
+        function checkPin() {
+            if (pinInput.value === "123900") {
+                myUsername = "WioKumbo";
+                chatPartnerName.textContent = "BolTAdik"; 
+                
+                profileTopName.textContent = "WioKumbo";
+                profileBottomName.textContent = "BolTAdik";
+
+                switchScreen('password-screen', 'workspace');
+                setTimeout(() => { socket.emit('join', myUsername); messageInput.focus(); }, 1000);
+            } else {
+                pinInput.classList.add('error');
+                pinInput.value = "";
+                setTimeout(() => pinInput.classList.remove('error'), 400);
+            }
+        }
+
+        pinSubmit.addEventListener('click', checkPin);
+        pinInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') checkPin(); });
+
+        chatForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = messageInput.value.trim();
+            if (text) {
+                socket.emit('chat message', text);
+                messageInput.value = '';
+            }
+        });
+
+        // DRAG & DROP
+        btnDodaj.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if(!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const fileId = 'file-' + fileCounter++;
+                
+                stagedFilesMap[fileId] = {
+                    file: file,
+                    dataUrl: ev.target.result
+                };
+
+                const fileEl = document.createElement('div');
+                fileEl.className = 'staged-file';
+                fileEl.draggable = true;
+                fileEl.id = fileId;
+                fileEl.innerHTML = `📄 ${file.name}`;
+                
+                fileEl.addEventListener('dragstart', (evDrag) => {
+                    evDrag.dataTransfer.setData('text/plain', fileId);
+                    setTimeout(() => fileEl.style.opacity = '0.5', 0);
+                });
+                fileEl.addEventListener('dragend', () => {
+                    fileEl.style.opacity = '1';
+                });
+
+                whiteBox.appendChild(fileEl);
+
+                if (whiteBox.scrollHeight > whiteBox.clientHeight) {
+                    whiteBox.innerHTML = ''; 
+                    stagedFilesMap = {}; 
+                }
+            };
+            reader.readAsDataURL(file);
+            fileInput.value = ''; 
+        });
+
+        chatPanel.addEventListener('dragover', (e) => {
+            e.preventDefault(); 
+            chatPanel.classList.add('drag-over');
+        });
+
+        chatPanel.addEventListener('dragleave', () => {
+            chatPanel.classList.remove('drag-over');
+        });
+
+        chatPanel.addEventListener('drop', (e) => {
+            e.preventDefault();
+            chatPanel.classList.remove('drag-over');
+
+            const fileId = e.dataTransfer.getData('text/plain');
+            const fileObj = stagedFilesMap[fileId];
+            
+            if(fileObj) {
+                socket.emit('chat message', {
+                    isFile: true,
+                    name: fileObj.file.name,
+                    type: fileObj.file.type,
+                    data: fileObj.dataUrl
+                });
+
+                const elToRemove = document.getElementById(fileId);
+                if(elToRemove) elToRemove.remove();
+                delete stagedFilesMap[fileId];
+            }
+        });
+
+        socket.on('chat message', (data) => {
+            const isMe = data.username === myUsername;
+            
+            const msgDiv = document.createElement('div');
+            msgDiv.classList.add('message-wrapper');
+            if (isMe) msgDiv.classList.add('my-message');
+
+            const userHtml = !isMe ? `<span class="msg-user">${data.username}</span>` : '';
+            
+            let contentHtml = '';
+
+            if (typeof data.text === 'object' && data.text.isFile) {
+                const file = data.text;
+                if (file.type.startsWith('audio/')) {
+                    contentHtml = `<audio controls src="${file.data}" style="max-width: 100%; height: 40px; outline: none;"></audio>`;
+                } else if (file.type.startsWith('video/')) {
+                    contentHtml = `<video controls src="${file.data}" style="max-width: 100%; border-radius: 8px;"></video>`;
+                } else {
+                    contentHtml = `<a href="${file.data}" download="${file.name}" style="color: var(--cyan-neon); text-decoration: none; font-weight: bold;">📎 Pobierz: ${file.name}</a>`;
+                }
+            } else {
+                contentHtml = `<div class="msg-text">${data.text}</div>`;
+            }
+
+            msgDiv.innerHTML = `
+                ${userHtml}
+                <div class="message-bubble">
+                    ${contentHtml}
+                </div>
+                <span class="msg-time">${data.time}</span>
+            `;
+            
+            messagesArea.appendChild(msgDiv);
+            scrollToBottom();
+        });
+
+        function scrollToBottom() {
+            messagesArea.scrollTop = messagesArea.scrollHeight;
+        }
+
+        document.addEventListener('mousemove', (e) => {
+            if (isTransitioning || currentScreen === 'workspace') return;
+            const activePanel = document.querySelector('.screen.active');
+            if (!activePanel) return;
+            const bounds = activePanel.getBoundingClientRect();
+            const center = { x: (e.clientX - bounds.x) - bounds.width / 2, y: (e.clientY - bounds.y) - bounds.height / 2 };
+            const distanceX = center.x / 40; const distanceY = center.y / 40;
+            activePanel.style.transition = 'transform 0.1s ease-out';
+            activePanel.style.transform = `perspective(1000px) rotateX(${-distanceY}deg) rotateY(${distanceX}deg)`;
+        });
+
+        document.addEventListener('mouseleave', () => {
+            if (isTransitioning || currentScreen === 'workspace') return;
+            const activePanel = document.querySelector('.screen.active');
+            if (activePanel) {
+                activePanel.style.transition = 'transform 0.4s ease-out';
+                activePanel.style.transform = `perspective(1000px) rotateX(0deg) rotateY(0deg)`;
+            }
+        });
+    </script>
+</body>
+</html>
