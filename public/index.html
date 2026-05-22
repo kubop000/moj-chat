@@ -320,12 +320,10 @@
 
     <!-- PANEL PROFILOWY (Prawy górny róg) -->
     <div class="glass-panel dark-glass" id="profile-panel">
-        <!-- Zawsze na górze: Ty (Zalogowany użytkownik) -->
         <div class="profile-row active-profile">
             <div class="profile-avatar"></div>
             <div class="profile-name" id="profile-top-name">...</div>
         </div>
-        <!-- Zawsze na dole: Twój rozmówca -->
         <div class="profile-row inactive-profile">
             <div class="profile-avatar"></div>
             <div class="profile-name" id="profile-bottom-name">...</div>
@@ -335,12 +333,10 @@
     <!-- 1. EKRAN WYBORU -->
     <div class="screen glass-panel active" id="selection-screen" style="display: flex;">
         <div class="option-card" id="btn-client">
-            <!-- POPRAWIONE: Czerwony to BolTAdik -->
             <div class="option-title title-red">BolTAdik</div>
             <div class="square square-red"></div>
         </div>
         <div class="option-card" id="btn-admin">
-            <!-- POPRAWIONE: Czarny to WioKumbo -->
             <div class="option-title title-white">WioKumbo</div>
             <div class="square square-black"></div>
         </div>
@@ -443,7 +439,6 @@
             }, 500);
         }
 
-        // LOGOWANIE JAKO KLIENT (BolTAdik)
         btnClient.addEventListener('click', () => {
             myUsername = "BolTAdik";
             chatPartnerName.textContent = "WioKumbo"; 
@@ -455,7 +450,6 @@
             setTimeout(() => { socket.emit('join', myUsername); messageInput.focus(); }, 1000);
         });
 
-        // LOGOWANIE JAKO MONTAŻYSTA (WioKumbo)
         btnAdmin.addEventListener('click', () => {
             switchScreen('selection-screen', 'password-screen');
             setTimeout(() => pinInput.focus(), 1000);
@@ -561,7 +555,8 @@
             }
         });
 
-        socket.on('chat message', (data) => {
+        // FUNKCJA RENDERUJĄCA WIADOMOŚĆ (Używana przy nowej wiadomości i przy wczytywaniu historii)
+        function renderMessage(data) {
             const isMe = data.username === myUsername;
             
             const msgDiv = document.createElement('div');
@@ -594,6 +589,20 @@
             `;
             
             messagesArea.appendChild(msgDiv);
+        }
+
+        // Odbieranie nowej wiadomości
+        socket.on('chat message', (data) => {
+            renderMessage(data);
+            scrollToBottom();
+        });
+
+        // Odbieranie HISTORII po wejściu na stronę
+        socket.on('chat history', (history) => {
+            messagesArea.innerHTML = ''; // Czyścimy czat przed wczytaniem historii
+            history.forEach(data => {
+                renderMessage(data);
+            });
             scrollToBottom();
         });
 
