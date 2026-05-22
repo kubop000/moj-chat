@@ -6,27 +6,44 @@ const path = require('path');
 const app = express();
 const server = http.createServer(app);
 
-// TUTAJ JEST NAPRAWA ZNIKAJĄCYCH PLIKÓW (Limit zwiększony do 100 MB)
 const io = new Server(server, {
     maxHttpBufferSize: 1e8 
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
 
+// TUTAJ DODAJEMY PAMIĘĆ CZATU (Zapisuje ostatnie 100 wiadomości)
+let chatHistory = [];
+
 io.on('connection', (socket) => {
     console.log('Nowy użytkownik połączony');
 
     socket.on('join', (username) => {
         socket.username = username;
+        
+        // Kiedy ktoś wchodzi, serwer wysyła mu całą historię!
+        socket.emit('chat history', chatHistory);
+        
         socket.broadcast.emit('system message', `${username} dołączył do serwera.`);
     });
 
     socket.on('chat message', (msg) => {
-        io.emit('chat message', {
+        const messageData = {
             username: socket.username,
             text: msg,
             time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        });
+        };
+
+        // Zapisujemy wiadomość do historii
+        chatHistory.push(messageData);
+        
+        // Pilnujemy, żeby pamięć nie wybuchła (trzymamy tylko 100 ostatnich)
+        if(chatHistory.length > 100) {
+            chatHistory.shift();
+        }
+
+        // Wysyłamy do wszystkich
+        io.emit('chat message', messageData);
     });
 
     socket.on('disconnect', () => {
