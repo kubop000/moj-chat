@@ -6,19 +6,20 @@ const path = require('path');
 const app = express();
 const server = http.createServer(app);
 
+// Limit plików zwiększony do 100 MB
 const io = new Server(server, {
     maxHttpBufferSize: 1e8 
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Pamięć czatu (historia)
 let chatHistory = [];
 
 io.on('connection', (socket) => {
-    console.log('Nowy użytkownik połączony');
-
     socket.on('join', (username) => {
         socket.username = username;
+        // Wysyłamy historię po dołączeniu
         socket.emit('chat history', chatHistory);
         socket.broadcast.emit('system message', `${username} dołączył do serwera.`);
     });
@@ -29,45 +30,34 @@ io.on('connection', (socket) => {
             text: msg,
             time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         };
-
+        
+        // Zapis do historii
         chatHistory.push(messageData);
         if(chatHistory.length > 100) chatHistory.shift();
+        
         io.emit('chat message', messageData);
     });
 
-    // ==========================================
-    // NOWA FUNKCJA: KONWERTER YOUTUBE (Przez API)
-    // ==========================================
+    // Konwerter YouTube
     socket.on('convert yt', async (url) => {
         try {
-            // Informujemy wszystkich, że system zaczął pracę
             io.emit('system message', `⏳ ${socket.username} zlecił konwersję wideo z YouTube...`);
-
-            // Łączymy się z darmowym API Cobalt (które nie obciąża naszego serwera)
+            
             const response = await fetch('https://api.cobalt.tools/api/json', {
                 method: 'POST',
                 headers: {
                     'Accept': 'application/json',
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify({
-                    url: url,
-                    vQuality: '1080' // Wymuszamy jakość 1080p
-                })
+                body: JSON.stringify({ url: url, vQuality: '1080' })
             });
-
+            
             const data = await response.json();
-
+            
             if (data.url) {
-                // Jeśli API zwróciło link do pobrania, wysyłamy go na czat jako plik wideo!
                 const messageData = {
                     username: '🤖 System YT',
-                    text: {
-                        isFile: true,
-                        name: 'Pobierz_Wideo_1080p.mp4',
-                        type: 'video/mp4',
-                        data: data.url
-                    },
+                    text: { isFile: true, name: 'Pobierz_Wideo_1080p.mp4', type: 'video/mp4', data: data.url },
                     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                 };
                 
@@ -75,7 +65,7 @@ io.on('connection', (socket) => {
                 if(chatHistory.length > 100) chatHistory.shift();
                 
                 io.emit('chat message', messageData);
-                socket.emit('yt success'); // Dajemy znać frontowi, że się udało
+                socket.emit('yt success');
             } else {
                 socket.emit('system message', `❌ Błąd konwersji. Upewnij się, że link jest poprawny.`);
                 socket.emit('yt error');
@@ -96,5 +86,5 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-    console.log(`Serwer działa na http://localhost:${PORT}`);
+    console.log(`Serwer działa na port ${PORT}`);
 });
