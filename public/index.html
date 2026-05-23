@@ -168,9 +168,8 @@
         @media (max-width: 1600px) { #profile-panel { display: none; } }
 
         /* =========================================
-           7. NOWOŚĆ: KONWERTER YOUTUBE
+           7. KONWERTER YOUTUBE (NOWOŚĆ)
            ========================================= */
-        /* Pływający przycisk w lewym dolnym rogu */
         #btn-open-yt {
             position: fixed;
             bottom: 40px;
@@ -191,7 +190,6 @@
         }
         #btn-open-yt:hover { transform: scale(1.05); border-color: var(--red-accent); box-shadow: 0 10px 30px rgba(255,0,0,0.2); }
 
-        /* Modal (Wyskakujące okienko) Konwertera */
         #yt-modal {
             position: fixed;
             inset: 0;
@@ -217,6 +215,7 @@
             pointer-events: all;
             position: relative;
             align-items: center;
+            display: flex; /* Wymagane dla poprawnego układu */
         }
         #yt-modal.active .yt-panel { transform: scale(1); }
     </style>
@@ -276,6 +275,8 @@
 
     <!-- 3. OBSZAR ROBOCZY (Czat + Voice) -->
     <div class="screen" id="workspace" style="display: none;">
+        
+        <!-- PANEL CZATU -->
         <div class="glass-panel dark-glass chat-panel" id="chat-panel">
             <div class="chat-header">
                 Chat z <span class="highlight" id="chat-partner-name">...</span>
@@ -288,12 +289,14 @@
             </div>
         </div>
 
+        <!-- PANEL VOICE -->
         <div class="glass-panel dark-glass voice-panel">
             <h2 class="voice-title">Voice</h2>
             <div class="white-liquid-box" id="white-box"></div>
             <input type="file" id="file-input" style="display: none;" accept="audio/*,video/*,image/*">
             <button class="white-liquid-btn" id="btn-dodaj">Dodaj</button>
         </div>
+
     </div>
 
     <!-- SKRYPTY -->
@@ -368,15 +371,19 @@
             }, 500);
         }
 
+        // LOGOWANIE JAKO KLIENT (BolTAdik)
         btnClient.addEventListener('click', () => {
             myUsername = "BolTAdik";
             chatPartnerName.textContent = "WioKumbo"; 
+            
             profileTopName.textContent = "BolTAdik";
             profileBottomName.textContent = "WioKumbo";
+
             switchScreen('selection-screen', 'workspace');
             setTimeout(() => { socket.emit('join', myUsername); messageInput.focus(); }, 1000);
         });
 
+        // LOGOWANIE JAKO MONTAŻYSTA (WioKumbo)
         btnAdmin.addEventListener('click', () => {
             switchScreen('selection-screen', 'password-screen');
             setTimeout(() => pinInput.focus(), 1000);
@@ -386,8 +393,10 @@
             if (pinInput.value === "123900") {
                 myUsername = "WioKumbo";
                 chatPartnerName.textContent = "BolTAdik"; 
+                
                 profileTopName.textContent = "WioKumbo";
                 profileBottomName.textContent = "BolTAdik";
+
                 switchScreen('password-screen', 'workspace');
                 setTimeout(() => { socket.emit('join', myUsername); messageInput.focus(); }, 1000);
             } else {
@@ -448,6 +457,7 @@
             }
         });
 
+        // DRAG & DROP
         btnDodaj.addEventListener('click', () => fileInput.click());
 
         fileInput.addEventListener('change', (e) => {
@@ -457,7 +467,11 @@
             const reader = new FileReader();
             reader.onload = (ev) => {
                 const fileId = 'file-' + fileCounter++;
-                stagedFilesMap[fileId] = { file: file, dataUrl: ev.target.result };
+                
+                stagedFilesMap[fileId] = {
+                    file: file,
+                    dataUrl: ev.target.result
+                };
 
                 const fileEl = document.createElement('div');
                 fileEl.className = 'staged-file';
@@ -469,7 +483,9 @@
                     evDrag.dataTransfer.setData('text/plain', fileId);
                     setTimeout(() => fileEl.style.opacity = '0.5', 0);
                 });
-                fileEl.addEventListener('dragend', () => { fileEl.style.opacity = '1'; });
+                fileEl.addEventListener('dragend', () => {
+                    fileEl.style.opacity = '1';
+                });
 
                 whiteBox.appendChild(fileEl);
 
@@ -482,11 +498,19 @@
             fileInput.value = ''; 
         });
 
-        chatPanel.addEventListener('dragover', (e) => { e.preventDefault(); chatPanel.classList.add('drag-over'); });
-        chatPanel.addEventListener('dragleave', () => { chatPanel.classList.remove('drag-over'); });
+        chatPanel.addEventListener('dragover', (e) => {
+            e.preventDefault(); 
+            chatPanel.classList.add('drag-over');
+        });
+
+        chatPanel.addEventListener('dragleave', () => {
+            chatPanel.classList.remove('drag-over');
+        });
+
         chatPanel.addEventListener('drop', (e) => {
             e.preventDefault();
             chatPanel.classList.remove('drag-over');
+
             const fileId = e.dataTransfer.getData('text/plain');
             const fileObj = stagedFilesMap[fileId];
             
@@ -497,6 +521,7 @@
                     type: fileObj.file.type,
                     data: fileObj.dataUrl
                 });
+
                 const elToRemove = document.getElementById(fileId);
                 if(elToRemove) elToRemove.remove();
                 delete stagedFilesMap[fileId];
@@ -505,11 +530,13 @@
 
         function renderMessage(data) {
             const isMe = data.username === myUsername;
+            
             const msgDiv = document.createElement('div');
             msgDiv.classList.add('message-wrapper');
             if (isMe) msgDiv.classList.add('my-message');
 
             const userHtml = !isMe ? `<span class="msg-user">${data.username}</span>` : '';
+            
             let contentHtml = '';
 
             if (typeof data.text === 'object' && data.text.isFile) {
@@ -558,7 +585,9 @@
             scrollToBottom();
         });
 
-        function scrollToBottom() { messagesArea.scrollTop = messagesArea.scrollHeight; }
+        function scrollToBottom() {
+            messagesArea.scrollTop = messagesArea.scrollHeight;
+        }
 
         document.addEventListener('mousemove', (e) => {
             if (isTransitioning || currentScreen === 'workspace') return;
